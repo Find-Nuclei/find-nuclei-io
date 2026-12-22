@@ -10,7 +10,7 @@ from ...format import write_run
 from ...format.schemas import RUN_FOLDER
 from ...format.writer import Progress
 from .cells import cell_table
-from .link import stated_link
+from .link import stated_links
 
 READ_ELEMENTS = ("images", "labels", "shapes", "tables")
 
@@ -21,7 +21,7 @@ class ConvertSummary:
 
     Attributes:
         run (Path): The run folder inside the store.
-        label (str): The mask the cells belong to.
+        labels (list[str]): The masks the cells belong to; several for a store with a mask per field of view.
         cells (int): Cells written.
         genes (int): Genes in the expression table (0 without one).
         values (str | None): "counts" or "X as stored"; None without genes.
@@ -32,7 +32,7 @@ class ConvertSummary:
     """
 
     run: Path
-    label: str
+    labels: list[str]
     cells: int
     genes: int
     values: str | None
@@ -91,13 +91,13 @@ def convert_store(
     progress: Progress | None = None,
     sdata=None,
 ) -> ConvertSummary:
-    """Write `<store>/find_nuclei/`: the cells of the linked mask, with their genes.
+    """Write `<store>/find_nuclei/`: the cells of each linked mask, with their genes.
 
     The store's own elements are read, never written.
 
     Args:
         store (Path): The store folder.
-        label (str | None): Only this mask; the first linked one when None.
+        label (str | None): Only this mask; every one the first linked table annotates when None.
         feature (str | None): What the table measures, singular ("Protein"); from the
             table's feature types when None.
         unit (str | None): The values' unit, shown on the colour bar.
@@ -117,21 +117,23 @@ def convert_store(
             f"{dest} already holds a run. Run the command again with --replace to make a new one."
         )
     data = sdata if sdata is not None else read_store(store)
-    link = stated_link(data, label)
-    table = cell_table(data, link)
-    if table.expression:
-        table.expression.feature = (feature or "").strip() or table.expression.feature
-        table.expression.unit = (unit or "").strip() or None
-    written = write_run(dest, [table], replace=replace, progress=progress)
-    expr = table.expression
+    tables = [cell_table(data, link) for link in stated_links(data, label)]
+    for at, table in enumerate(tables):
+        if at:
+            table.bundle = f"cells_{at + 1}"
+        if table.expression:
+            table.expression.feature = (feature or "").strip() or table.expression.feature
+            table.expression.unit = (unit or "").strip() or None
+    written = write_run(dest, tables, replace=replace, progress=progress)
+    expr = tables[0].expression
     return ConvertSummary(
         run=written.path,
-        label=table.label_name,
-        cells=len(table.object_ids),
+        labels=[table.label_name for table in tables],
+        cells=sum(len(table.object_ids) for table in tables),
         genes=len(expr.genes) if expr else 0,
         values=expr.values if expr else None,
         feature=expr.feature if expr else None,
         unit=expr.unit if expr else None,
         bytes_written=written.bytes_written,
-        notes=table.notes,
+        notes=list(dict.fromkeys(note for table in tables for note in table.notes)),
     )

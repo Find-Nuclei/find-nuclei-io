@@ -37,7 +37,7 @@ def test_masks_win_over_shapes(written_stores):
 def test_each_polygon_carries_its_rows_value(store_of):
     store = store_of("shapes")
     summary = convert_store(store)
-    assert summary.label == "blobs_polygons"
+    assert summary.labels == ["blobs_polygons"]
     m = pq.read_table(bundle(store) / "measurements.parquet").to_pydict()
     # Reason: ids 0..4 include 0, the background, so values are 1..5 in row order.
     assert m["object_id"] == [0, 1, 2, 3, 4] and m["label_value"] == [1, 2, 3, 4, 5]
@@ -125,3 +125,30 @@ def test_value_zero_is_refused():
 
     with pytest.raises(TableProblemError, match="background"):
         shapes_mask("m", np.array([box(0, 0, 1, 1)], dtype=object), np.array([0], dtype=np.uint32), 4, 4)
+
+
+def test_shapes_and_image_in_two_shared_coordinate_systems():
+    # Visium HD: spatialdata refuses to choose between two equal paths; either gives the same place.
+    from spatialdata.transformations import Scale, set_transformation
+
+    from find_nuclei_io.sources.spatialdata.draw import to_image_pixels
+
+    sdata = spatialdata.datasets.blobs()
+    image, shapes = sdata.images["blobs_image"], sdata.shapes["blobs_polygons"]
+    for system, size in (("slide", 1.0), ("small", 0.25)):
+        set_transformation(image, Scale([size, size], axes=("x", "y")), system)
+        set_transformation(shapes, Scale([2 * size, 2 * size], axes=("x", "y")), system)
+    for element in (image, shapes):
+        spatialdata.transformations.remove_transformation(element, "global")
+    assert np.allclose(to_image_pixels(sdata, "blobs_polygons", "blobs_image"), np.diag([2.0, 2.0, 1.0]))
+
+
+def test_shapes_and_image_with_no_shared_coordinate_system():
+    from spatialdata.transformations import Identity, set_transformation
+
+    from find_nuclei_io.sources.spatialdata.draw import to_image_pixels
+
+    sdata = spatialdata.datasets.blobs()
+    set_transformation(sdata.shapes["blobs_polygons"], {"elsewhere": Identity()}, set_all=True)
+    with pytest.raises(TableProblemError, match="no coordinate system"):
+        to_image_pixels(sdata, "blobs_polygons", "blobs_image")

@@ -21,7 +21,7 @@ def _size(n: int) -> str:
 @click.command("spatialdata")
 @click.argument("store", type=click.Path(path_type=Path))
 @click.option(
-    "--label", default=None, help="The mask whose cells to write. Default: the first one the table names."
+    "--label", default=None, help="The mask whose cells to write. Default: every mask the table names."
 )
 @click.option(
     "--feature",
@@ -40,7 +40,9 @@ def spatialdata_command(
     viewer at https://find-nuclei.github.io/.
     """
     click.echo(f"Reading {store} ...")
-    bar = _Bar({"mask": "Drawing the cells", "genes": "Writing gene values"})
+    bar = _Bar(
+        {"mask": "Drawing the cells", "genes": "Writing gene values", "tables": "Writing the masks' cells"}
+    )
     try:
         summary = convert_store(store, label=label, feature=feature, unit=unit, replace=replace, progress=bar)
     except FindNucleiIoError as err:
@@ -48,7 +50,9 @@ def spatialdata_command(
     finally:
         bar.close()
     genes = _features(summary) if summary.genes else ""
-    click.echo(f'Prepared {summary.cells:,} cells{genes} of the mask "{summary.label}".')
+    many = len(summary.labels) > 1
+    masks = f"in {len(summary.labels):,} masks" if many else f'of the mask "{summary.labels[0]}"'
+    click.echo(f"Prepared {summary.cells:,} cells{genes} {masks}.")
     for note in summary.notes:
         click.echo(note)
     click.echo(

@@ -59,7 +59,8 @@ def write_run(
         dest (Path): The run folder to create (for SpatialData, `<store>/find_nuclei`).
         tables (list[CellTable]): The cells, one bundle each.
         replace (bool): Replace a run already at `dest`.
-        progress (Progress | None): Called as "mask" tiles and "genes" values are written.
+        progress (Progress | None): Called as "mask" tiles and "genes" values are written; with several
+            tables, as "tables" are.
 
     Returns:
         RunSummary: Where the run is and how large it is.
@@ -76,8 +77,12 @@ def write_run(
         shutil.rmtree(tmp)
     tmp.mkdir(parents=True)
     made_by = producer()
-    for table in tables:
-        _write_bundle(tmp / table.bundle, table, made_by, progress)
+    # Reason: a store with a mask per field of view has hundreds of tables; one bar counts them.
+    each = progress if len(tables) == 1 else None
+    for done, table in enumerate(tables, start=1):
+        _write_bundle(tmp / table.bundle, table, made_by, each)
+        if progress and each is None:
+            progress("tables", done, len(tables))
     _write_json(tmp / "manifest.json", run_manifest(tables, made_by))
     if dest.exists():
         old = dest.with_name(dest.name + ".old")

@@ -6,7 +6,7 @@ guessed (for example by sampling the mask at a cell's centroid).
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Literal
 
 import pandas as pd
@@ -19,6 +19,8 @@ NO_LINK = (
     "spatialdata's set_table_annotates_spatialelement can point the table at the cells."
 )
 POLYGONS = {"Polygon", "MultiPolygon"}
+# The share of a table's rows that must have a shape for the table to be about these shapes.
+MOSTLY = 0.9
 
 
 @dataclass(frozen=True)
@@ -48,6 +50,13 @@ class TableLink:
 def _is_whole(series: pd.Series) -> bool:
     """True for an integer column."""
     return pd.api.types.is_integer_dtype(series.dtype)
+
+
+def _names_ids(series: pd.Series) -> bool:
+    """True for a column that can hold ids: whole numbers or text, never measurements."""
+    if isinstance(series.dtype, pd.CategoricalDtype):
+        series = series.cat.categories.to_series()
+    return _is_whole(series) or pd.api.types.is_string_dtype(series) or pd.api.types.is_object_dtype(series)
 
 
 def _regions(attrs: dict) -> list[str]:
@@ -80,7 +89,7 @@ def stated_link(sdata, label: str | None = None) -> TableLink:
     Masks first. Rule 1: a table annotates the mask (`region`) and its `instance_key`
     column holds whole numbers. Rule 2: a table has a whole-number obs column named
     exactly after the mask. Then shapes. Rule 3: a table annotates a shapes element by
-    a whole-number `instance_key` whose values are ids of that element.
+    an `instance_key` whose values are ids of that element, as whole numbers or as text.
 
     Args:
         sdata (SpatialData): The store, read by spatialdata.
@@ -111,13 +120,38 @@ def stated_link(sdata, label: str | None = None) -> TableLink:
         for table_name, adata in sdata.tables.items():
             attrs = adata.uns.get("spatialdata_attrs", {}) or {}
             key, region_key = attrs.get("instance_key"), attrs.get("region_key")
-            if name not in _regions(attrs) or key not in adata.obs or not _is_whole(adata.obs[key]):
+            if name not in _regions(attrs) or key not in adata.obs or not _names_ids(adata.obs[key]):
                 continue
             rows = adata.obs[key]
             if region_key in adata.obs:
                 rows = rows[adata.obs[region_key].astype(str) == name]
-            if set(rows.tolist()) <= set(sdata.shapes[name].index.tolist()):
+            # Reason: compared as text, as an instrument may number its cells or name them (MERSCOPE writes "4057517800002100001").
+            # A few cells may lack an outline: spatialdata-io drops those that cross themselves.
+            if len(rows) and rows.astype(str).isin(sdata.shapes[name].index.astype(str)).mean() >= MOSTLY:
                 return TableLink(table_name, name, key, region_key, "shapes", _polygon_twin(sdata, name))
     named = sorted(set(masks + shapes)) if label is None else [label]
     shown = ", ".join(f'"{n}"' for n in named) or "(the store has no masks or shapes)"
     raise NoStatedLinkError(NO_LINK.format(labels=shown))
+
+
+def stated_links(sdata, label: str | None = None) -> list[TableLink]:
+    """The link found first, and the other masks its table annotates the same way.
+
+    A CosMx store has one table for all its fields of view, each with a mask of its own.
+
+    Args:
+        sdata (SpatialData): The store, read by spatialdata.
+        label (str | None): Only this mask or shapes element; every one when None.
+
+    Returns:
+        list[TableLink]: At least one link.
+
+    Raises:
+        NoStatedLinkError: No table states a link.
+    """
+    first = stated_link(sdata, label)
+    regions = _regions(sdata.tables[first.table].uns.get("spatialdata_attrs", {}) or {})
+    if label or first.kind != "labels" or first.region_key is None or first.label not in regions:
+        return [first]
+    others = [name for name in regions if name != first.label and name in sdata.labels]
+    return [first, *(replace(first, label=name) for name in others)]

@@ -38,11 +38,44 @@ def to_image_pixels(sdata, element: str, image: str) -> np.ndarray:
 
     Returns:
         np.ndarray: The matrix.
-    """
-    from spatialdata.transformations import get_transformation_between_coordinate_systems
 
-    t = get_transformation_between_coordinate_systems(sdata, sdata.shapes[element], sdata.images[image])
-    return np.asarray(t.to_affine_matrix(input_axes=("x", "y"), output_axes=("x", "y")))
+    Raises:
+        TableProblemError: The two share no coordinate system.
+    """
+    from spatialdata.transformations import get_transformation
+
+    axes = {"input_axes": ("x", "y"), "output_axes": ("x", "y")}
+    shapes = get_transformation(sdata.shapes[element], get_all=True)
+    pixels = get_transformation(sdata.images[image], get_all=True)
+    # Reason: Visium HD puts both in two coordinate systems, and spatialdata refuses to pick one of two equal paths.
+    shared = [name for name in shapes if name in pixels]
+    if not shared:
+        raise TableProblemError(
+            f'"{element}" and the image "{image}" share no coordinate system, so the cells have no place.'
+        )
+    to_shared = shapes[shared[0]].to_affine_matrix(**axes)
+    return np.linalg.inv(pixels[shared[0]].to_affine_matrix(**axes)) @ to_shared
+
+
+def same_place(sdata, mask: str, image: str) -> bool:
+    """True when a mask and an image are placed by equal transformations in a coordinate system they share.
+
+    Args:
+        sdata (SpatialData): The store.
+        mask (str): The mask.
+        image (str): The image.
+
+    Returns:
+        bool: Whether the mask lies on the image pixel for pixel.
+    """
+    from spatialdata.transformations import get_transformation
+
+    axes = {"input_axes": ("x", "y"), "output_axes": ("x", "y")}
+    one = get_transformation(sdata.labels[mask], get_all=True)
+    two = get_transformation(sdata.images[image], get_all=True)
+    return any(
+        np.allclose(one[c].to_affine_matrix(**axes), two[c].to_affine_matrix(**axes)) for c in one if c in two
+    )
 
 
 def cell_geometries(gdf, matrix: np.ndarray) -> np.ndarray:

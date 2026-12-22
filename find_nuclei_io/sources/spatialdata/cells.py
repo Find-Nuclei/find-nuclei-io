@@ -8,25 +8,30 @@ import pyarrow as pa
 
 from ...errors import TableProblemError
 from ...model import CellTable
-from .draw import cell_geometries, level0_size, shapes_mask, to_image_pixels
+from .draw import cell_geometries, level0_size, same_place, shapes_mask, to_image_pixels
 from .link import TableLink
 from .matrix import expression_of
 
 UINT32_MAX = 2**32 - 1
+# Reason: a browser reads an id as a double, which holds whole numbers up to here.
+SAFE_ID_MAX = 2**53 - 1
 
 UMAP_KEY = "X_umap"
 
 
-def image_hint(sdata) -> str | None:
-    """The image the masks lie on: the first named "morphology...", else the first image.
+def image_hint(sdata, mask: str | None = None) -> str | None:
+    """The image a mask lies on: the one placed exactly as the mask, else the first named "morphology...", else the first.
 
     Args:
         sdata (SpatialData): The store.
+        mask (str | None): The mask, when the store has it.
 
     Returns:
         str | None: The image name, or None for a store without images.
     """
     names = list(sdata.images.keys())
+    if mask in sdata.labels:
+        names = [n for n in names if same_place(sdata, mask, n)] or names
     morph = [n for n in names if n.startswith("morphology")]
     return (morph or names or [None])[0]
 
@@ -63,8 +68,8 @@ def kept_rows(obs: pd.DataFrame, link: TableLink) -> np.ndarray:
     Returns:
         np.ndarray: Row positions, in table order.
     """
-    values = obs[link.value_column].to_numpy()
-    keep = values > 0 if link.kind == "labels" else np.ones(len(values), dtype=bool)
+    values = obs[link.value_column]
+    keep = (values > 0).to_numpy(copy=True) if link.kind == "labels" else np.ones(len(values), dtype=bool)
     if link.region_key:
         keep &= (obs[link.region_key].astype(str) == link.label).to_numpy()
     return np.flatnonzero(keep)
@@ -87,25 +92,36 @@ def cell_table(sdata, link: TableLink, *, with_genes: bool = True) -> CellTable:
     adata = sdata.tables[link.table]
     obs = adata.obs
     rows = kept_rows(obs, link)
-    ids = obs[link.value_column].to_numpy()[rows].astype(np.int64)
-    unique, counts = np.unique(ids, return_counts=True)
-    if np.any(counts > 1):
-        twice = int(unique[counts > 1][0])
+    notes = []
+    names = obs[link.value_column].iloc[rows]
+    if names.duplicated().any():
+        twice = names[names.duplicated()].iloc[0]
         raise TableProblemError(
             f'The table "{link.table}" names cell {twice} of the mask "{link.label}" more than once.'
         )
-    skip = {link.value_column, link.region_key}
+    if link.kind == "shapes":
+        drawn = names.astype(str).isin(sdata.shapes[link.draw or link.label].index.astype(str)).to_numpy()
+        if not drawn.all():
+            notes.append(f"Left out {int((~drawn).sum()):,} cells that have no outline in the store.")
+            rows, names = rows[drawn], names[drawn]
+    ids = whole_ids(names)
+    skip = {link.region_key}
+    if ids is None:
+        ids = np.arange(1, len(rows) + 1, dtype=np.int64)
+    else:
+        skip.add(link.value_column)
     columns = {str(name): column_array(obs[name].iloc[rows]) for name in obs.columns if name not in skip}
+    if link.value_column not in skip:
+        columns[link.value_column] = pa.array(names.astype(str).tolist(), type=pa.string())
     if UMAP_KEY in adata.obsm:
         umap = np.asarray(adata.obsm[UMAP_KEY])[rows]
         columns["umap_0"] = pa.array(umap[:, 0].astype(np.float64))
         columns["umap_1"] = pa.array(umap[:, 1].astype(np.float64))
-    notes = []
     others = [t for t in sdata.tables.keys() if t != link.table]
     if others:
         notes.append(f"Left out the other tables: {', '.join(others)}.")
     expression = expression_of(adata, rows, ids) if with_genes and adata.n_vars else None
-    image = image_hint(sdata)
+    image = image_hint(sdata, link.label)
     table = CellTable(
         label_name=link.label,
         image_hint=image,
@@ -115,8 +131,26 @@ def cell_table(sdata, link: TableLink, *, with_genes: bool = True) -> CellTable:
         notes=notes,
     )
     if link.kind == "shapes":
-        _add_mask(sdata, link, table, image)
+        _add_mask(sdata, link, table, image, names)
     return table
+
+
+def whole_ids(names: pd.Series) -> np.ndarray | None:
+    """The cells' ids as int64, or None when they are text or too large for a browser to tell apart.
+
+    MERSCOPE numbers its cells with 19 digits; the viewer reads the last ones as zeros.
+
+    Args:
+        names (pd.Series): The ids as the table stores them.
+
+    Returns:
+        np.ndarray | None: The ids; None when the cells must be numbered anew.
+    """
+    if not pd.api.types.is_integer_dtype(names.dtype):
+        return None
+    if len(names) and (int(names.max()) > SAFE_ID_MAX or int(names.min()) < -SAFE_ID_MAX):
+        return None
+    return names.to_numpy().astype(np.int64)
 
 
 def mask_values(ids: np.ndarray) -> np.ndarray | None:
@@ -133,7 +167,7 @@ def mask_values(ids: np.ndarray) -> np.ndarray | None:
     return np.arange(1, len(ids) + 1, dtype=np.uint32)
 
 
-def _add_mask(sdata, link: TableLink, table: CellTable, image: str | None) -> None:
+def _add_mask(sdata, link: TableLink, table: CellTable, image: str | None, names: pd.Series) -> None:
     """Give a shapes-linked table the mask its cells are drawn into."""
     if image is None:
         raise TableProblemError("The store has no image to draw the cells on.")
@@ -142,7 +176,8 @@ def _add_mask(sdata, link: TableLink, table: CellTable, image: str | None) -> No
     table.label_values = mask_values(table.object_ids)
     values = table.label_values if table.label_values is not None else table.object_ids.astype(np.uint32)
     # Reason: geometries go in the table's row order, so geometry i gets row i's value.
-    geoms = cell_geometries(gdf.loc[table.object_ids], to_image_pixels(sdata, element, image))
+    at = pd.Index(gdf.index.astype(str)).get_indexer(names.astype(str))
+    geoms = cell_geometries(gdf.iloc[at], to_image_pixels(sdata, element, image))
     height, width = level0_size(sdata.images[image])
     table.label_name = element
     table.mask = shapes_mask(element, geoms, values, height, width)
