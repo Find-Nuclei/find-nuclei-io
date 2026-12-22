@@ -15,7 +15,8 @@ Then drop `sample.zarr` on the viewer: cells colour by cell type, cluster or one
 
 ## SpatialData
 
-For SpatialData stores, such as Xenium, Visium HD, MERSCOPE or CosMx data converted with `spatialdata-io`.
+For SpatialData stores, such as those `spatialdata-io` makes. Tested with 10x Xenium. Stores from other instruments
+may work when their cells are a mask, outlines or circles, but we have not tried them yet.
 
 ```bash
 find-nuclei-io spatialdata sample.zarr            # writes sample.zarr/find_nuclei/
@@ -38,7 +39,7 @@ else, name it with `--feature`, and give the values a unit with `--unit`; the co
 Which table row is which cell comes only from what the store says: the table annotates the mask or the cell
 shapes, or has a column named after the mask. If the store says neither, the command stops and tells you how to set it.
 
-The format is described at https://find-nuclei.github.io/schemas/.
+The format is described in the [analytics format guide](https://find-nuclei.github.io/docs/guides/analytics-format.html).
 
 ## Development
 
