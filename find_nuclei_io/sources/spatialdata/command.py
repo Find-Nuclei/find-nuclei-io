@@ -41,7 +41,7 @@ def spatialdata_command(
     """
     click.echo(f"Reading {store} ...")
     bar = _Bar(
-        {"mask": "Drawing the cells", "genes": "Writing gene values", "tables": "Writing the masks' cells"}
+        {"mask": "Drawing the mask", "genes": "Writing gene values", "tables": "Writing the masks' tables"}
     )
     try:
         summary = convert_store(store, label=label, feature=feature, unit=unit, replace=replace, progress=bar)
@@ -52,7 +52,7 @@ def spatialdata_command(
     genes = _features(summary) if summary.genes else ""
     many = len(summary.labels) > 1
     masks = f"in {len(summary.labels):,} masks" if many else f'of the mask "{summary.labels[0]}"'
-    click.echo(f"Prepared {summary.cells:,} cells{genes} {masks}.")
+    click.echo(f"Prepared {summary.counted}{genes} {masks}.")
     for note in summary.notes:
         click.echo(note)
     click.echo(

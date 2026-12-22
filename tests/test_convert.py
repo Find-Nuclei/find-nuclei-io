@@ -123,7 +123,9 @@ def test_replace_makes_a_new_run(store):
 
 def test_other_tables_are_named_in_a_note(store_of):
     summary = convert_store(store_of("two_tables"))
-    assert summary.notes == ["Left out the other tables: circles_table."]
+    assert summary.notes == [
+        "Left out the other tables: circles_table. To use one instead, add --replace --label blobs_circles."
+    ]
 
 
 def test_the_store_still_reads_with_the_run_inside(store):

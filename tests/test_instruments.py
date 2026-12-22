@@ -11,6 +11,7 @@ from click.testing import CliRunner
 from find_nuclei_io.cli import main
 from find_nuclei_io.errors import NoStatedLinkError
 from find_nuclei_io.sources.spatialdata import convert_store
+from find_nuclei_io.sources.spatialdata.link import TableLink, other_tables_note
 
 from .instruments import FIRST_ID, fields_of_view, outlines_in_microns
 
@@ -78,10 +79,27 @@ def test_long_ids_become_numbers_of_the_mask_and_stay_as_text(merscope):
     assert mask.shape == (40, 60)
     # The third cell spans 5..6 by 3..6 micrometres, so columns 10 and 11 and rows 6 to 11.
     assert {tuple(p) for p in np.argwhere(mask == 3)} == {(y, x) for y in range(6, 12) for x in (10, 11)}
-    assert "Left out 1 cells that have no outline in the store." in summary.notes
+    assert "Left out 1 cell without an outline in the store." in summary.notes
 
 
 def test_a_table_about_other_cells_is_refused(tmp_path):
     outlines_in_microns(table_from=6).write(tmp_path / "s.zarr")
     with pytest.raises(NoStatedLinkError):
         convert_store(tmp_path / "s.zarr")
+
+
+def test_bins_of_visium_hd_are_called_squares():
+    assert TableLink("t", "brain_square_008um", "location_id").count(20830) == "20,830 squares"
+    assert TableLink("t", "square_016um", "location_id").count(1) == "1 square"
+    assert TableLink("t", "my_square_cells", "cell_id").count(2) == "2 cells"
+
+
+def test_the_note_on_other_tables_says_how_to_use_one(merscope):
+    from spatialdata import read_zarr
+
+    data = read_zarr(merscope)
+    data.tables["second"] = data.tables["table"].copy()
+    assert other_tables_note(data, "table") == (
+        "Left out the other tables: second. To use one instead, add --replace --label run_polygons."
+    )
+    assert other_tables_note(read_zarr(merscope), "table") is None

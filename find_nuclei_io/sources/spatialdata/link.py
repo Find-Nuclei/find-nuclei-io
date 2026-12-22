@@ -6,6 +6,7 @@ guessed (for example by sampling the mask at a cell's centroid).
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, replace
 from typing import Literal
 
@@ -21,6 +22,10 @@ NO_LINK = (
 POLYGONS = {"Polygon", "MultiPolygon"}
 # The share of a table's rows that must have a shape for the table to be about these shapes.
 MOSTLY = 0.9
+
+
+# How spatialdata-io names the bins of a Visium HD run: "square_008um", after the sample's name.
+SQUARES = re.compile(r"(^|_)square_\d+um$")
 
 
 @dataclass(frozen=True)
@@ -45,6 +50,11 @@ class TableLink:
     region_key: str | None = None
     kind: Literal["labels", "shapes"] = "labels"
     draw: str | None = None
+
+    def count(self, n: int) -> str:
+        """`n` of what the mask shows, for people: "1 cell", "20,830 squares" (Visium HD's bins)."""
+        noun = "square" if SQUARES.search(self.label) else "cell"
+        return f"{n:,} {noun}{'' if n == 1 else 's'}"
 
 
 def _is_whole(series: pd.Series) -> bool:
@@ -132,6 +142,29 @@ def stated_link(sdata, label: str | None = None) -> TableLink:
     named = sorted(set(masks + shapes)) if label is None else [label]
     shown = ", ".join(f'"{n}"' for n in named) or "(the store has no masks or shapes)"
     raise NoStatedLinkError(NO_LINK.format(labels=shown))
+
+
+def other_tables_note(sdata, used: str) -> str | None:
+    """What to say of the tables that were not used, and which masks would take them.
+
+    Args:
+        sdata (SpatialData): The store.
+        used (str): The table that was used.
+
+    Returns:
+        str | None: The sentence; None when there is no other table.
+    """
+    others = [name for name in sdata.tables if name != used]
+    if not others:
+        return None
+    note = f"Left out the other tables: {', '.join(others)}."
+    regions = [
+        r for name in others for r in _regions(sdata.tables[name].uns.get("spatialdata_attrs", {}) or {})
+    ]
+    masks = [r for r in dict.fromkeys(regions) if r in sdata.labels or r in sdata.shapes]
+    if masks:
+        note += f" To use one instead, add --replace --label {' or --label '.join(masks)}."
+    return note
 
 
 def stated_links(sdata, label: str | None = None) -> list[TableLink]:

@@ -9,7 +9,7 @@ import pyarrow as pa
 from ...errors import TableProblemError
 from ...model import CellTable
 from .draw import cell_geometries, level0_size, same_place, shapes_mask, to_image_pixels
-from .link import TableLink
+from .link import TableLink, other_tables_note
 from .matrix import expression_of
 
 UINT32_MAX = 2**32 - 1
@@ -102,7 +102,7 @@ def cell_table(sdata, link: TableLink, *, with_genes: bool = True) -> CellTable:
     if link.kind == "shapes":
         drawn = names.astype(str).isin(sdata.shapes[link.draw or link.label].index.astype(str)).to_numpy()
         if not drawn.all():
-            notes.append(f"Left out {int((~drawn).sum()):,} cells that have no outline in the store.")
+            notes.append(f"Left out {link.count(int((~drawn).sum()))} without an outline in the store.")
             rows, names = rows[drawn], names[drawn]
     ids = whole_ids(names)
     skip = {link.region_key}
@@ -117,9 +117,9 @@ def cell_table(sdata, link: TableLink, *, with_genes: bool = True) -> CellTable:
         umap = np.asarray(adata.obsm[UMAP_KEY])[rows]
         columns["umap_0"] = pa.array(umap[:, 0].astype(np.float64))
         columns["umap_1"] = pa.array(umap[:, 1].astype(np.float64))
-    others = [t for t in sdata.tables.keys() if t != link.table]
+    others = other_tables_note(sdata, link.table)
     if others:
-        notes.append(f"Left out the other tables: {', '.join(others)}.")
+        notes.append(others)
     expression = expression_of(adata, rows, ids) if with_genes and adata.n_vars else None
     image = image_hint(sdata, link.label)
     table = CellTable(
@@ -182,4 +182,4 @@ def _add_mask(sdata, link: TableLink, table: CellTable, image: str | None, names
     table.label_name = element
     table.mask = shapes_mask(element, geoms, values, height, width)
     if element != link.label:
-        table.notes.append(f'Drew the cells from "{element}", the outlines of "{link.label}".')
+        table.notes.append(f'Drew the mask from "{element}", the outlines of "{link.label}".')

@@ -56,8 +56,8 @@ The version is in `find_nuclei_io/__init__.py`. A signed tag with that version i
 Package workflow; anything else is refused.
 
 ```bash
-git tag -s v0.1.0 -m "find-nuclei-io 0.1.0"
-git push origin v0.1.0
+git tag -s v0.1.1 -m "find-nuclei-io 0.1.1"
+git push origin v0.1.1
 ```
 
 ## Licence

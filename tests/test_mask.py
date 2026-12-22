@@ -48,7 +48,7 @@ def test_each_polygon_carries_its_rows_value(store_of):
         p = polygons.geometry[oid].representative_point()
         assert mask[int(p.y), int(p.x)] == value
     assert set(np.unique(mask)) <= {0, 1, 2, 3, 4, 5}
-    assert 'Drew the cells from "blobs_polygons", the outlines of "blobs_circles".' in summary.notes
+    assert 'Drew the mask from "blobs_polygons", the outlines of "blobs_circles".' in summary.notes
 
 
 def test_manifest_declares_the_mask(store_of, schemas):

@@ -56,10 +56,9 @@ jobs:
         python: ['3.11', '3.12', '3.13', '3.14']
         include:
           - { os: windows-latest, python: '3.12' }
-          - { os: macos-latest, python: '3.12' }
           # The oldest versions pyproject.toml allows: change both together.
           - { os: ubuntu-latest, python: '3.11', oldest: 'spatialdata==0.7.3 pyarrow==16.0.0 click==8.1.0' }
-    steps:
+    steps: &test-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -77,6 +76,19 @@ jobs:
           python -m pip install "$(ls dist/*.whl)[dev]" ${{ matrix.oldest }}
       - run: python -m pytest -q
       - run: find-nuclei-io --version
+
+  # Reason: macOS runners can be out of capacity, which stopped a release (2026-12-22). The commit is tested on macOS
+  # when it reaches main, so a release does not wait for it again.
+  test-macos:
+    name: Test (${{ matrix.os }}, Python ${{ matrix.python }})
+    needs: build
+    if: github.ref_type != 'tag'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [macos-latest]
+        python: ['3.12']
+    steps: *test-steps
 
   publish:
     name: Publish to PyPI

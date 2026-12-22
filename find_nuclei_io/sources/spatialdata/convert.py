@@ -23,6 +23,7 @@ class ConvertSummary:
         run (Path): The run folder inside the store.
         labels (list[str]): The masks the cells belong to; several for a store with a mask per field of view.
         cells (int): Cells written.
+        counted (str): The same for people: "612 cells", "20,830 squares".
         genes (int): Genes in the expression table (0 without one).
         values (str | None): "counts" or "X as stored"; None without genes.
         feature (str | None): What the genes are called ("Gene", "Protein"); None without genes.
@@ -34,6 +35,7 @@ class ConvertSummary:
     run: Path
     labels: list[str]
     cells: int
+    counted: str
     genes: int
     values: str | None
     feature: str | None
@@ -117,7 +119,8 @@ def convert_store(
             f"{dest} already holds a run. Run the command again with --replace to make a new one."
         )
     data = sdata if sdata is not None else read_store(store)
-    tables = [cell_table(data, link) for link in stated_links(data, label)]
+    links = stated_links(data, label)
+    tables = [cell_table(data, link) for link in links]
     for at, table in enumerate(tables):
         if at:
             table.bundle = f"cells_{at + 1}"
@@ -126,10 +129,12 @@ def convert_store(
             table.expression.unit = (unit or "").strip() or None
     written = write_run(dest, tables, replace=replace, progress=progress)
     expr = tables[0].expression
+    cells = sum(len(table.object_ids) for table in tables)
     return ConvertSummary(
         run=written.path,
         labels=[table.label_name for table in tables],
-        cells=sum(len(table.object_ids) for table in tables),
+        cells=cells,
+        counted=links[0].count(cells),
         genes=len(expr.genes) if expr else 0,
         values=expr.values if expr else None,
         feature=expr.feature if expr else None,
