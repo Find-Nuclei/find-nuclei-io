@@ -38,6 +38,11 @@ def test_whole_number_x_is_counts_and_normalised_x_is_not():
     assert values_kind("layers/counts", np.array([[0.5]])) == "counts"
 
 
+def test_raw_x_is_counts_only_when_whole():
+    assert values_kind("raw/X", np.array([[0.0, 3.0]])) == "counts"
+    assert values_kind("raw/X", sparse.csr_matrix(np.array([[0, 0.69]]))) == "X as stored"
+
+
 def test_gene_major_sorted_and_without_zeros():
     m = sparse.csr_matrix(np.array([[0, 2, 1], [5, 0, 3]], dtype=np.float32))
     batches, nonzero = gene_major(m, np.array([9, 4]))

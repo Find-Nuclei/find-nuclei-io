@@ -33,7 +33,10 @@ def pick_matrix(adata) -> tuple[str, object, pd.DataFrame]:
 
 
 def values_kind(source: str, matrix) -> ValuesKind:
-    """ "counts" for a counts layer, raw/X, or an X that holds only whole numbers.
+    """ "counts" for a counts layer, or a matrix that holds only whole numbers.
+
+    Reason: raw/X is not taken at its word. scanpy's `adata.raw` often keeps
+    normalised values, set before the variable genes are picked.
 
     Args:
         source (str): The matrix's source name from `pick_matrix`.
@@ -42,7 +45,7 @@ def values_kind(source: str, matrix) -> ValuesKind:
     Returns:
         ValuesKind: "counts" or "X as stored".
     """
-    if source != "X":
+    if source == "layers/counts":
         return "counts"
     data = matrix.data if sparse.issparse(matrix) else np.asarray(matrix)
     if np.issubdtype(data.dtype, np.integer):
