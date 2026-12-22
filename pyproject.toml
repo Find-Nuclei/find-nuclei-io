@@ -1,0 +1,55 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "find-nuclei-io"
+dynamic = ["version"]
+description = "Bring cell results from other tools into Find Nuclei: SpatialData first."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Find Nuclei Team", email = "info@find-nuclei.com" }]
+keywords = ["microscopy", "spatial transcriptomics", "SpatialData", "OME-Zarr", "Find Nuclei"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Operating System :: OS Independent",
+    "Intended Audience :: Science/Research",
+    "Topic :: Scientific/Engineering :: Bio-Informatics",
+]
+dependencies = [
+    "click>=8.1",
+    # The oldest that works in a fresh install (tried 0.4 to 0.7.3); the Package workflow tests it.
+    "spatialdata>=0.7.3",
+    "pyarrow>=16",
+    "numpy",
+]
+
+[project.optional-dependencies]
+dev = ["pytest", "jsonschema", "black"]
+
+[project.scripts]
+find-nuclei-io = "find_nuclei_io.cli:main"
+
+[project.urls]
+Homepage = "https://find-nuclei.github.io/"
+Source = "https://github.com/Find-Nuclei/find-nuclei-io"
+Issues = "https://github.com/Find-Nuclei/find-nuclei-io/issues"
+
+[tool.setuptools.dynamic]
+version = { attr = "find_nuclei_io.__version__" }
+
+[tool.setuptools.packages.find]
+include = ["find_nuclei_io*"]
+
+[tool.black]
+line-length = 110
+
+[tool.pytest.ini_options]
+filterwarnings = ["ignore::FutureWarning", "ignore::DeprecationWarning", "ignore::UserWarning"]

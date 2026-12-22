@@ -1,0 +1,4 @@
+graft tests
+graft schemas
+graft scripts
+global-exclude *.py[cod]

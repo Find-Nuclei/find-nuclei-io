@@ -1,0 +1,96 @@
+name: Package
+
+# Tests the built package on every pull request and push to main. A signed v* tag also publishes it to PyPI.
+# PyPI trusts this file by its name and the "pypi" environment (trusted publishing), so there is no token to keep.
+# Actions are pinned to a commit: a tag can be moved, a commit cannot.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
+      - name: Check that the tag is signed and names the package's version
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/check_tag.py
+
+      - run: python -m pip install build twine black
+      - run: python -m black --check .
+      - run: python -m build
+      - run: python -m twine check --strict dist/*
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+
+  test:
+    name: Test (${{ matrix.os }}, Python ${{ matrix.python }}${{ matrix.oldest && ', oldest dependencies' || '' }})
+    needs: build
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        python: ['3.11', '3.12', '3.13', '3.14']
+        include:
+          - { os: windows-latest, python: '3.12' }
+          - { os: macos-latest, python: '3.12' }
+          # The oldest versions pyproject.toml allows: change both together.
+          - { os: ubuntu-latest, python: '3.11', oldest: 'spatialdata==0.7.3 pyarrow==16.0.0 click==8.1.0' }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist/
+      # Reason: the source folder goes, so the tests can only import the wheel people will install.
+      - name: Install the built wheel
+        run: |
+          rm -rf find_nuclei_io
+          python -m pip install "$(ls dist/*.whl)[dev]" ${{ matrix.oldest }}
+      - run: python -m pytest -q
+      - run: find-nuclei-io --version
+
+  publish:
+    name: Publish to PyPI
+    needs: test
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/find-nuclei-io/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3

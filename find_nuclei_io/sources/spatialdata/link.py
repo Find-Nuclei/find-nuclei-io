@@ -1,0 +1,123 @@
+"""Which table row belongs to which mask value: only what the store itself states.
+
+A wrong join colours the wrong cells and nobody sees it, so the link is never
+guessed (for example by sampling the mask at a cell's centroid).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Literal
+
+import pandas as pd
+
+from ...errors import NoStatedLinkError
+
+NO_LINK = (
+    "The table does not say which cell each row is: it annotates none of {labels} by a "
+    "whole-number id, and it has no whole-number column named after a mask. In Python, "
+    "spatialdata's set_table_annotates_spatialelement can point the table at the cells."
+)
+POLYGONS = {"Polygon", "MultiPolygon"}
+
+
+@dataclass(frozen=True)
+class TableLink:
+    """How a table's rows meet a mask's values.
+
+    Attributes:
+        table (str): The table's name in the store.
+        label (str): The mask's name in the store.
+        value_column (str): The obs column that holds each row's mask value.
+        region_key (str | None): The obs column naming each row's element; rows of
+            other elements are left out, and the column itself is not a cell column.
+        kind (str): "labels" when `label` is a mask; "shapes" when it is a shapes
+            element, whose cells find-nuclei-io draws into a mask.
+        draw (str | None): For "shapes", the element to draw: polygons with exactly the
+            same ids as `label` when the store has them, else `label` itself.
+    """
+
+    table: str
+    label: str
+    value_column: str
+    region_key: str | None = None
+    kind: Literal["labels", "shapes"] = "labels"
+    draw: str | None = None
+
+
+def _is_whole(series: pd.Series) -> bool:
+    """True for an integer column."""
+    return pd.api.types.is_integer_dtype(series.dtype)
+
+
+def _regions(attrs: dict) -> list[str]:
+    """The elements a table annotates, as a list."""
+    region = attrs.get("region")
+    if region is None:
+        return []
+    return [region] if isinstance(region, str) else list(region)
+
+
+def _polygon_twin(sdata, name: str) -> str:
+    """A polygon element with exactly the ids of shapes element `name`, else `name` itself.
+
+    Reason: spatialdata-io's Xenium reader makes the table annotate cell circles while
+    the real outlines sit in cell_boundaries under the same ids. Equal ids, all of them,
+    are what the store states; anything looser would be a guess.
+    """
+    index = sdata.shapes[name].index
+    for other, gdf in sdata.shapes.items():
+        if other == name or len(gdf) != len(index):
+            continue
+        if set(gdf.geom_type.unique()) <= POLYGONS and gdf.index.equals(index):
+            return other
+    return name
+
+
+def stated_link(sdata, label: str | None = None) -> TableLink:
+    """Find the table and column that tie rows to cells: a mask's values, or a shapes element's ids.
+
+    Masks first. Rule 1: a table annotates the mask (`region`) and its `instance_key`
+    column holds whole numbers. Rule 2: a table has a whole-number obs column named
+    exactly after the mask. Then shapes. Rule 3: a table annotates a shapes element by
+    a whole-number `instance_key` whose values are ids of that element.
+
+    Args:
+        sdata (SpatialData): The store, read by spatialdata.
+        label (str | None): Only this mask or shapes element; every one when None.
+
+    Returns:
+        TableLink: The first link found.
+
+    Raises:
+        NoStatedLinkError: No table states a link.
+    """
+    masks = [label] if label else list(sdata.labels.keys())
+    for name in masks:
+        if name not in sdata.labels:
+            continue
+        for table_name, adata in sdata.tables.items():
+            attrs = adata.uns.get("spatialdata_attrs", {}) or {}
+            key = attrs.get("instance_key")
+            if name in _regions(attrs) and key in adata.obs and _is_whole(adata.obs[key]):
+                return TableLink(table_name, name, key, attrs.get("region_key"))
+        for table_name, adata in sdata.tables.items():
+            if name in adata.obs and _is_whole(adata.obs[name]):
+                return TableLink(table_name, name, name)
+    shapes = [label] if label else list(sdata.shapes.keys())
+    for name in shapes:
+        if name not in sdata.shapes:
+            continue
+        for table_name, adata in sdata.tables.items():
+            attrs = adata.uns.get("spatialdata_attrs", {}) or {}
+            key, region_key = attrs.get("instance_key"), attrs.get("region_key")
+            if name not in _regions(attrs) or key not in adata.obs or not _is_whole(adata.obs[key]):
+                continue
+            rows = adata.obs[key]
+            if region_key in adata.obs:
+                rows = rows[adata.obs[region_key].astype(str) == name]
+            if set(rows.tolist()) <= set(sdata.shapes[name].index.tolist()):
+                return TableLink(table_name, name, key, region_key, "shapes", _polygon_twin(sdata, name))
+    named = sorted(set(masks + shapes)) if label is None else [label]
+    shown = ", ".join(f'"{n}"' for n in named) or "(the store has no masks or shapes)"
+    raise NoStatedLinkError(NO_LINK.format(labels=shown))
