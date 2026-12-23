@@ -11,6 +11,7 @@ from ...format.schemas import RUN_FOLDER
 from ...format.writer import Progress
 from .cells import cell_table
 from .link import stated_links
+from .points import point_tables
 
 READ_ELEMENTS = ("images", "labels", "shapes", "tables")
 
@@ -28,6 +29,7 @@ class ConvertSummary:
         values (str | None): "counts" or "X as stored"; None without genes.
         feature (str | None): What the genes are called ("Gene", "Protein"); None without genes.
         unit (str | None): The values' unit; None when it was not given.
+        transcripts (int): Single transcripts written; 0 for a store without them.
         bytes_written (int): Size of the run.
         notes (list[str]): What was left out, for the user.
     """
@@ -40,6 +42,7 @@ class ConvertSummary:
     values: str | None
     feature: str | None
     unit: str | None
+    transcripts: int
     bytes_written: int
     notes: list[str]
 
@@ -78,8 +81,8 @@ def read_store(store: Path):
         )
     import spatialdata  # Reason: slow to import; only a real conversion needs it.
 
-    # Reason: points (transcripts, often GB) are not used by the cell run; skipping
-    # them makes reading faster and lets a store without its points still convert.
+    # Reason: points (transcripts, often GB) are read from their own files (points.py); skipping
+    # them here makes reading faster and lets a store without its points still convert.
     return spatialdata.read_zarr(store, selection=READ_ELEMENTS)
 
 
@@ -127,7 +130,8 @@ def convert_store(
         if table.expression:
             table.expression.feature = (feature or "").strip() or table.expression.feature
             table.expression.unit = (unit or "").strip() or None
-    written = write_run(dest, tables, replace=replace, progress=progress)
+    points = point_tables(store)
+    written = write_run(dest, tables, replace=replace, progress=progress, points=points)
     expr = tables[0].expression
     cells = sum(len(table.object_ids) for table in tables)
     return ConvertSummary(
@@ -139,6 +143,7 @@ def convert_store(
         values=expr.values if expr else None,
         feature=expr.feature if expr else None,
         unit=expr.unit if expr else None,
+        transcripts=sum(len(p.x) for p in points),
         bytes_written=written.bytes_written,
         notes=list(dict.fromkeys(note for table in tables for note in table.notes)),
     )

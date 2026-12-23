@@ -42,4 +42,4 @@ def test_not_a_store(tmp_path):
 
 
 def test_version():
-    assert run("--version").output.startswith("find-nuclei-io, version 0.1.1")
+    assert run("--version").output.startswith("find-nuclei-io, version 0.2.0")

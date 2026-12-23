@@ -32,12 +32,15 @@ def producer() -> dict[str, str]:
     }
 
 
-def run_manifest(tables: list[CellTable], made_by: dict[str, str]) -> dict[str, Any]:
+def run_manifest(
+    tables: list[CellTable], made_by: dict[str, str], points: list[dict[str, Any]] | None = None
+) -> dict[str, Any]:
     """The run manifest that lists one bundle per cell table.
 
     Args:
         tables (list[CellTable]): The tables, one bundle each.
         made_by (dict[str, str]): The producer object.
+        points (list[dict[str, Any]] | None): The folders of transcripts, each with the images it lies on.
 
     Returns:
         dict[str, Any]: The manifest, ready for JSON.
@@ -47,6 +50,7 @@ def run_manifest(tables: list[CellTable], made_by: dict[str, str]) -> dict[str, 
         "version": 1,
         "kind": "run",
         "bundles": [{"path": t.bundle, "targetLabel": t.label_name} for t in tables],
+        **({"points": points} if points else {}),
         "producer": made_by,
     }
 

@@ -42,11 +42,12 @@ def store_of(written_stores, tmp_path):
 
 @pytest.fixture(scope="session")
 def schemas() -> dict[str, dict]:
-    """The published schemas by $id: run and bundle (copied), expression (this repo's)."""
+    """The published schemas by $id: run and bundle (copied), expression and points (this repo's)."""
     files = [
         HERE / "schemas/analytics-run-v1.json",
         HERE / "schemas/analytics-bundle-v1.json",
         REPO / "schemas/expression-v1.json",
+        REPO / "schemas/points-v1.json",
     ]
     docs = [json.loads(f.read_text()) for f in files]
     return {d["$id"]: d for d in docs}

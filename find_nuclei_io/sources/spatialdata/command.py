@@ -35,13 +35,18 @@ def spatialdata_command(
 ) -> None:
     """Prepare a SpatialData store for the Find Nuclei viewer.
 
-    Writes STORE/find_nuclei/: one row per cell with the table's columns, and every
-    gene's values. The store's own files are not changed. Then drop STORE on the
+    Writes STORE/find_nuclei/: one row per cell with the table's columns, every
+    gene's values, and the single transcripts. The store's own files are not changed. Then drop STORE on the
     viewer at https://find-nuclei.github.io/.
     """
     click.echo(f"Reading {store} ...")
     bar = _Bar(
-        {"mask": "Drawing the mask", "genes": "Writing gene values", "tables": "Writing the masks' tables"}
+        {
+            "mask": "Drawing the mask",
+            "genes": "Writing gene values",
+            "tables": "Writing the masks' tables",
+            "points": "Writing transcripts",
+        }
     )
     try:
         summary = convert_store(store, label=label, feature=feature, unit=unit, replace=replace, progress=bar)
@@ -53,6 +58,8 @@ def spatialdata_command(
     many = len(summary.labels) > 1
     masks = f"in {len(summary.labels):,} masks" if many else f'of the mask "{summary.labels[0]}"'
     click.echo(f"Prepared {summary.counted}{genes} {masks}.")
+    if summary.transcripts:
+        click.echo(f"{summary.transcripts:,} transcripts can be shown one by one.")
     for note in summary.notes:
         click.echo(note)
     click.echo(
@@ -81,7 +88,9 @@ class _Bar:
         if stage != self.stage:
             self.close()
             self.stage, self.shown = stage, 0
-            self.bar = click.progressbar(length=total, label=self.labels.get(stage, stage), show_percent=True)
+            self.bar = click.progressbar(
+                length=total, label=self.labels.get(stage.rstrip("0123456789"), stage), show_percent=True
+            )
             self.bar.__enter__()
         self.bar.update(done - self.shown)
         self.shown = done

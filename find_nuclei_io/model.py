@@ -106,3 +106,28 @@ class CellTable:
     label_values: np.ndarray | None = None
     bundle: str = "cells"
     notes: list[str] = field(default_factory=list)
+
+
+@dataclass
+class PointTable:
+    """Single transcripts on an image.
+
+    Attributes:
+        x (np.ndarray): Places along X, in the image's pixels (float32).
+        y (np.ndarray): Places along Y.
+        gene (np.ndarray): Each transcript's gene, as an index into `genes` (int32).
+        genes (list[str]): The genes, in the order shown.
+        size (float): A point's width in the image's pixels.
+        min_quality (int | None): The least quality kept; None when the store gives no quality.
+        source (str): The element they came from ("points/transcripts").
+        images (list[str]): The images they lie on.
+    """
+
+    x: np.ndarray
+    y: np.ndarray
+    gene: np.ndarray
+    genes: list[str]
+    size: float
+    min_quality: int | None = None
+    source: str = ""
+    images: list[str] = field(default_factory=list)

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import shutil
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -12,9 +12,10 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from ..errors import RunExistsError
-from ..model import CellTable
+from ..model import CellTable, PointTable
 from .labels import write_labels
 from .manifests import bundle_manifest, expression_descriptor, producer, run_manifest
+from .points import write_points
 from .schemas import (
     EXPRESSION_DESCRIPTOR,
     EXPRESSION_FILE,
@@ -22,6 +23,7 @@ from .schemas import (
     LABEL_VALUE_COLUMN,
     LABELS_FOLDER,
     MEASUREMENTS_FILE,
+    POINTS_FOLDER,
 )
 
 EXPRESSION_SCHEMA = pa.schema([("gene", pa.int32()), ("object_id", pa.int64()), ("value", pa.float32())])
@@ -49,6 +51,7 @@ def write_run(
     *,
     replace: bool = False,
     progress: Progress | None = None,
+    points: Iterable[PointTable] = (),
 ) -> RunSummary:
     """Write a run folder with one bundle per table.
 
@@ -60,7 +63,8 @@ def write_run(
         tables (list[CellTable]): The cells, one bundle each.
         replace (bool): Replace a run already at `dest`.
         progress (Progress | None): Called as "mask" tiles and "genes" values are written; with several
-            tables, as "tables" are.
+            tables, as "tables" are; as "points" are.
+        points (Iterable[PointTable]): The transcripts, a folder each.
 
     Returns:
         RunSummary: Where the run is and how large it is.
@@ -83,7 +87,13 @@ def write_run(
         _write_bundle(tmp / table.bundle, table, made_by, each)
         if progress and each is None:
             progress("tables", done, len(tables))
-    _write_json(tmp / "manifest.json", run_manifest(tables, made_by))
+    placed = []
+    for at, table in enumerate(points, start=1):
+        tick = (lambda done, total, at=at: progress(f"points{at}", done, total)) if progress else None
+        path = f"{POINTS_FOLDER}/{at}"
+        doc = write_points(tmp / path, table, tick)
+        placed.append({"path": path, "images": table.images, "count": doc["count"]})
+    _write_json(tmp / "manifest.json", run_manifest(tables, made_by, placed))
     if dest.exists():
         old = dest.with_name(dest.name + ".old")
         if old.exists():

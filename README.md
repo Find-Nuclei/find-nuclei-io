@@ -29,6 +29,8 @@ What it writes in `sample.zarr/find_nuclei/`:
 
 - one row per cell of the mask, with the table's columns (cell type, cluster, counts) and the UMAP;
 - every gene's values per cell: raw counts from `layers["counts"]` or `raw`, else `X`;
+- the single transcripts, when the store has them, in tiles the viewer reads as you move around: genes only,
+  without controls, and with a quality of 20 or more where the store gives one;
 - the manifests that point the viewer at the mask.
 - a mask of the cells, when the store keeps them only as outlines or circles (as the scverse Xenium example
   does): the cells are drawn on the image's pixel grid, so the viewer can fill, outline and colour them.
@@ -56,8 +58,8 @@ The version is in `find_nuclei_io/__init__.py`. A signed tag with that version i
 Package workflow; anything else is refused.
 
 ```bash
-git tag -s v0.1.1 -m "find-nuclei-io 0.1.1"
-git push origin v0.1.1
+git tag -s v0.2.0 -m "find-nuclei-io 0.2.0"
+git push origin v0.2.0
 ```
 
 ## Licence
