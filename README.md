@@ -27,13 +27,21 @@ find-nuclei-io spatialdata sample.zarr --feature Protein --unit a.u.
 
 What it writes in `sample.zarr/find_nuclei/`:
 
-- one row per cell of the mask, with the table's columns (cell type, cluster, counts) and the UMAP;
+- one row per cell of the mask, with the table's columns (cell type, cluster, counts), the UMAP and
+  where the cell lies;
 - every gene's values per cell: raw counts from `layers["counts"]` or `raw`, else `X`;
 - the single transcripts, when the store has them, in tiles the viewer reads as you move around: genes only,
   without controls, and with a quality of 20 or more where the store gives one;
 - the manifests that point the viewer at the mask.
 - a mask of the cells, when the store keeps them only as outlines or circles (as the scverse Xenium example
   does): the cells are drawn on the image's pixel grid, so the viewer can fill, outline and colour them.
+
+Give the UMAP of the instrument's own analysis with `--umap`, when the table has none. It takes a CSV with each
+cell's name and its two coordinates, as 10x writes `analysis/umap/gene_expression_2_components/projection.csv`:
+
+```bash
+find-nuclei-io spatialdata sample.zarr --umap projection.csv
+```
 
 The viewer calls what it colours by a gene, or a protein when the table's feature types say so. For anything
 else, name it with `--feature`, and give the values a unit with `--unit`; the colour bar shows it.

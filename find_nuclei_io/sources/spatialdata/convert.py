@@ -11,6 +11,7 @@ from ...format.schemas import RUN_FOLDER
 from ...format.writer import Progress
 from .cells import cell_table
 from .link import stated_links
+from .places import read_umap
 from .points import point_tables
 
 READ_ELEMENTS = ("images", "labels", "shapes", "tables")
@@ -92,6 +93,7 @@ def convert_store(
     label: str | None = None,
     feature: str | None = None,
     unit: str | None = None,
+    umap: Path | None = None,
     replace: bool = False,
     progress: Progress | None = None,
     sdata=None,
@@ -106,6 +108,8 @@ def convert_store(
         feature (str | None): What the table measures, singular ("Protein"); from the
             table's feature types when None.
         unit (str | None): The values' unit, shown on the colour bar.
+        umap (Path | None): A CSV of each cell's name and its two UMAP coordinates, for a
+            table without a UMAP of its own.
         replace (bool): Replace an existing run.
         progress (Progress | None): Called as the mask and the gene values are written.
         sdata (SpatialData | None): The store already read (tests); read here when None.
@@ -121,9 +125,11 @@ def convert_store(
         raise RunExistsError(
             f"{dest} already holds a run. Run the command again with --replace to make a new one."
         )
+    # Reason: read before the store, so a wrong file is said at once and not after minutes.
+    places = read_umap(umap) if umap else None
     data = sdata if sdata is not None else read_store(store)
     links = stated_links(data, label)
-    tables = [cell_table(data, link) for link in links]
+    tables = [cell_table(data, link, places=places) for link in links]
     for at, table in enumerate(tables):
         if at:
             table.bundle = f"cells_{at + 1}"

@@ -29,9 +29,15 @@ def _size(n: int) -> str:
     help='What the table measures, such as "Protein". Default: "Gene", or what it says.',
 )
 @click.option("--unit", default=None, help='The unit of the values, such as "mg/kg", for the colour bar.')
+@click.option(
+    "--umap",
+    default=None,
+    type=click.Path(path_type=Path),
+    help="A CSV with each cell's name and its two UMAP coordinates, as 10x writes projection.csv.",
+)
 @click.option("--replace", is_flag=True, help="Replace the run this store already holds.")
 def spatialdata_command(
-    store: Path, label: str | None, feature: str | None, unit: str | None, replace: bool
+    store: Path, label: str | None, feature: str | None, unit: str | None, umap: Path | None, replace: bool
 ) -> None:
     """Prepare a SpatialData store for the Find Nuclei viewer.
 
@@ -49,7 +55,9 @@ def spatialdata_command(
         }
     )
     try:
-        summary = convert_store(store, label=label, feature=feature, unit=unit, replace=replace, progress=bar)
+        summary = convert_store(
+            store, label=label, feature=feature, unit=unit, umap=umap, replace=replace, progress=bar
+        )
     except FindNucleiIoError as err:
         raise _Exit(str(err), err.exit_code) from err
     finally:

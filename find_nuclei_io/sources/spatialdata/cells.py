@@ -5,12 +5,14 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 import pyarrow as pa
+import shapely
 
 from ...errors import TableProblemError
 from ...model import CellTable
 from .draw import cell_geometries, level0_size, same_place, shapes_mask, to_image_pixels
 from .link import TableLink, other_tables_note
 from .matrix import expression_of
+from .places import add_centroids, add_umap, mask_centroids
 
 UINT32_MAX = 2**32 - 1
 # Reason: a browser reads an id as a double, which holds whole numbers up to here.
@@ -75,13 +77,16 @@ def kept_rows(obs: pd.DataFrame, link: TableLink) -> np.ndarray:
     return np.flatnonzero(keep)
 
 
-def cell_table(sdata, link: TableLink, *, with_genes: bool = True) -> CellTable:
-    """The linked table's cells: one row per mask value, its obs columns, UMAP and genes.
+def cell_table(
+    sdata, link: TableLink, *, with_genes: bool = True, places: pd.DataFrame | None = None
+) -> CellTable:
+    """The linked table's cells: one row per mask value, its obs columns, places, UMAP and genes.
 
     Args:
         sdata (SpatialData): The store.
         link (TableLink): Which table and mask.
         with_genes (bool): Read the gene values too.
+        places (pd.DataFrame | None): A UMAP from a file (`read_umap`), used instead of the table's own.
 
     Returns:
         CellTable: The cells, ready for the writer.
@@ -130,8 +135,15 @@ def cell_table(sdata, link: TableLink, *, with_genes: bool = True) -> CellTable:
         expression=expression,
         notes=notes,
     )
+    if places is not None:
+        named = [names, obs.index[rows].to_series()] + (
+            [obs["cell_id"].iloc[rows]] if "cell_id" in obs else []
+        )
+        add_umap(table, named, places)
     if link.kind == "shapes":
         _add_mask(sdata, link, table, image, names)
+    else:
+        add_centroids(table, *mask_centroids(sdata.labels[link.label], ids))
     return table
 
 
@@ -178,6 +190,8 @@ def _add_mask(sdata, link: TableLink, table: CellTable, image: str | None, names
     # Reason: geometries go in the table's row order, so geometry i gets row i's value.
     at = pd.Index(gdf.index.astype(str)).get_indexer(names.astype(str))
     geoms = cell_geometries(gdf.iloc[at], to_image_pixels(sdata, element, image))
+    middles = shapely.centroid(geoms)
+    add_centroids(table, shapely.get_x(middles), shapely.get_y(middles))
     height, width = level0_size(sdata.images[image])
     table.label_name = element
     table.mask = shapes_mask(element, geoms, values, height, width)
