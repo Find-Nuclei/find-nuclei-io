@@ -10,7 +10,7 @@ import shapely
 from ...errors import TableProblemError
 from ...model import CellTable
 from .draw import cell_geometries, level0_size, same_place, shapes_mask, to_image_pixels
-from .link import TableLink, other_tables_note
+from .link import TableLink, other_shapes_note, other_tables_note
 from .matrix import expression_of
 from .places import add_centroids, add_umap, mask_centroids
 
@@ -122,9 +122,7 @@ def cell_table(
         umap = np.asarray(adata.obsm[UMAP_KEY])[rows]
         columns["umap_0"] = pa.array(umap[:, 0].astype(np.float64))
         columns["umap_1"] = pa.array(umap[:, 1].astype(np.float64))
-    others = other_tables_note(sdata, link.table)
-    if others:
-        notes.append(others)
+    notes += [note for note in (other_tables_note(sdata, link.table), other_shapes_note(sdata, link)) if note]
     expression = expression_of(adata, rows, ids) if with_genes and adata.n_vars else None
     image = image_hint(sdata, link.label)
     table = CellTable(

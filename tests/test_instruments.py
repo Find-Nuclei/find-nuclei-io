@@ -11,7 +11,12 @@ from click.testing import CliRunner
 from find_nuclei_io.cli import main
 from find_nuclei_io.errors import NoStatedLinkError
 from find_nuclei_io.sources.spatialdata import convert_store
-from find_nuclei_io.sources.spatialdata.link import TableLink, other_tables_note
+from find_nuclei_io.sources.spatialdata.link import (
+    TableLink,
+    other_shapes_note,
+    other_tables_note,
+    stated_link,
+)
 
 from .instruments import FIRST_ID, fields_of_view, outlines_in_microns
 
@@ -92,6 +97,23 @@ def test_bins_of_visium_hd_are_called_squares():
     assert TableLink("t", "brain_square_008um", "location_id").count(20830) == "20,830 squares"
     assert TableLink("t", "square_016um", "location_id").count(1) == "1 square"
     assert TableLink("t", "my_square_cells", "cell_id").count(2) == "2 cells"
+
+
+def test_the_circles_of_visium_are_called_spots():
+    assert TableLink("t", "breast", "spot_id").count(4992) == "4,992 spots"
+    assert TableLink("t", "breast", "spot_id").count(1) == "1 spot"
+
+
+def test_a_table_of_two_samples_says_which_one_is_left_out(merscope):
+    from spatialdata import read_zarr
+
+    data = read_zarr(merscope)
+    link = stated_link(data)
+    assert other_shapes_note(data, link) is None
+    data.shapes["second"] = data.shapes[link.label]
+    data.tables[link.table].uns["spatialdata_attrs"]["region"] = [link.label, "second"]
+    note = "Left out the cells of second. To use one instead, add --replace --label second."
+    assert other_shapes_note(data, link) == note
 
 
 def test_the_note_on_other_tables_says_how_to_use_one(merscope):

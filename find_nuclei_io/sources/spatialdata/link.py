@@ -26,6 +26,8 @@ MOSTLY = 0.9
 
 # How spatialdata-io names the bins of a Visium HD run: "square_008um", after the sample's name.
 SQUARES = re.compile(r"(^|_)square_\d+um$")
+# The column in which spatialdata-io numbers the spots of a Visium run.
+SPOTS = "spot_id"
 
 
 @dataclass(frozen=True)
@@ -52,8 +54,8 @@ class TableLink:
     draw: str | None = None
 
     def count(self, n: int) -> str:
-        """`n` of what the mask shows, for people: "1 cell", "20,830 squares" (Visium HD's bins)."""
-        noun = "square" if SQUARES.search(self.label) else "cell"
+        """`n` of what the mask shows, for people: "1 cell", "20,830 squares" (Visium HD's bins), "4,992 spots" (Visium)."""
+        noun = "square" if SQUARES.search(self.label) else "spot" if self.value_column == SPOTS else "cell"
         return f"{n:,} {noun}{'' if n == 1 else 's'}"
 
 
@@ -165,6 +167,25 @@ def other_tables_note(sdata, used: str) -> str | None:
     if masks:
         note += f" To use one instead, add --replace --label {' or --label '.join(masks)}."
     return note
+
+
+def other_shapes_note(sdata, link: TableLink) -> str | None:
+    """What to say of the other shapes elements the same table annotates: one run holds one of them.
+
+    Args:
+        sdata (SpatialData): The store.
+        link (TableLink): The link used.
+
+    Returns:
+        str | None: The sentence; None when there is no other, or the link is to a mask.
+    """
+    if link.kind != "shapes":
+        return None
+    regions = _regions(sdata.tables[link.table].uns.get("spatialdata_attrs", {}) or {})
+    others = [name for name in regions if name != link.label and name in sdata.shapes]
+    if not others:
+        return None
+    return f"Left out the cells of {', '.join(others)}. To use one instead, add --replace --label {' or --label '.join(others)}."
 
 
 def stated_links(sdata, label: str | None = None) -> list[TableLink]:
