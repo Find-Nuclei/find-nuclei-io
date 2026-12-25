@@ -63,17 +63,20 @@ def add_umap(table, names: list[pd.Series], places: pd.DataFrame) -> None:
 
 
 def add_centroids(table, x: np.ndarray, y: np.ndarray) -> None:
-    """Write each cell's middle, in image pixels, unless the table already has such columns.
+    """Write each cell's middle, in image pixels.
+
+    A table's own centroid_x and centroid_y do not say their unit, and a viewer counts the cells
+    of a region by these columns. They are kept as table_centroid_x and table_centroid_y.
 
     Args:
         table (CellTable): The table.
         x (np.ndarray): One value per row; NaN for a cell that is not in the mask.
         y (np.ndarray): The same, down the image.
     """
-    if {"centroid_x", "centroid_y"} & set(table.columns):
-        return
-    table.columns["centroid_x"] = pa.array(np.round(x, 1), from_pandas=True)
-    table.columns["centroid_y"] = pa.array(np.round(y, 1), from_pandas=True)
+    for name, places in (("centroid_x", x), ("centroid_y", y)):
+        if name in table.columns:
+            table.columns[f"table_{name}"] = table.columns.pop(name)
+        table.columns[name] = pa.array(np.round(places, 1), from_pandas=True)
 
 
 def mask_centroids(label, ids: np.ndarray) -> tuple[np.ndarray, np.ndarray]:

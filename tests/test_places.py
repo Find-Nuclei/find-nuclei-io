@@ -8,7 +8,7 @@ import xarray as xr
 
 from find_nuclei_io.errors import TableProblemError
 from find_nuclei_io.model import CellTable
-from find_nuclei_io.sources.spatialdata.places import add_umap, mask_centroids, read_umap
+from find_nuclei_io.sources.spatialdata.places import add_centroids, add_umap, mask_centroids, read_umap
 
 
 def _table(n):
@@ -22,6 +22,16 @@ def test_middles_of_a_mask_in_its_full_pixels():
     x, y = mask_centroids(xr.DataArray(data, dims=("y", "x")), np.array([9, 7, 5]))
     assert (x[0], y[0], x[1], y[1]) == (1, 1, 35, 15)
     assert np.isnan(x[2]) and np.isnan(y[2])
+
+
+def test_middles_replace_a_tables_own_which_are_kept():
+    table = _table(2)
+    table.columns["centroid_x"] = pa.array([0.5, 0.7])
+    add_centroids(table, np.array([10.04, np.nan]), np.array([20.0, np.nan]))
+    assert table.columns["centroid_x"].to_pylist() == [10.0, None]
+    assert table.columns["centroid_y"].to_pylist() == [20.0, None]
+    assert table.columns["table_centroid_x"].to_pylist() == [0.5, 0.7]
+    assert "table_centroid_y" not in table.columns
 
 
 def test_umap_matched_by_the_name_that_fits(tmp_path):
